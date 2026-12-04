@@ -68,9 +68,13 @@ $P scripts/setup_guard.py                # 注册 ollama 模型 qwen3guard-8b
    把产出拆成 A1–C2 六个文件(词表依据 `references/CEFR.csv`;逐句判据在 grades.tsv,抽查后可手工挪行)。
 
 8. **(可选)精选**:数量需求远小于清洗产出时,用 `$P scripts/select_sentences.py -i out/<stem>.clean.txt`
-   选出代表句(默认 ~2000,按 A1/A2/B1/B2 加权、C1+C2 共 30% 归一分配)。三原则:词汇覆盖最大化(贪心)、
-   函数词骨架相似度强制去同(θ=0.60 起,降级阶梯 strict→relaxed→fallback 逐行记录在 notes)、suspect 行排除。
-   产物在 `out/selected/<stem>/`,逐句依据 `*.selected.tsv`;换语料同一条命令,`--total/--alloc/--sim-threshold` 可调。
+   选出代表句(默认 ~2000,配额 A1/A2/B1/B2 加权、C1+C2 共 30%,按权重归一)。原则:词汇覆盖最大化(贪心)、
+   函数词骨架相似度去同(θ=0.60→0.85 两档,记录在 notes)、suspect 行排除、生词>5 的行不进池、
+   `[laughs]`/`(gasps)`/`*sighs*` 语气标签剔除、省略号或小写开头的疑似残句移入 `*.fragments.tsv` 人工判完整、
+   每级 1-2 词短句 ≤15%、同骨架配额补位档默认禁用(`--allow-fallback` 恢复)。
+   产物在 `out/selected/<stem>/`,逐句依据 `*.selected.tsv`;换语料同一条命令,`--total/--alloc/--sim-threshold/
+   --max-short-ratio/--max-unknown` 可调。默认参数按人工修剪样本校准(与人工选择重合 ~85%);
+   A1 这类短寒暄句主观性强,建议生成后人工过一遍。
 
 冲突时以 `build` 的判定矩阵为准(见 `references/pipeline-notes.md` §判定矩阵)。
 

@@ -1,7 +1,13 @@
 """精选层: 从 clean.txt(已分级)中挑出少量代表性句子(默认 ~2000)。
 
-策略(与用户确认): 词汇覆盖最大化 + 强制结构多样化 + 排除 suspect 存疑行。
-- 分级预算: A1 20% / A2 20% / B1 25% / B2 25% / C1+C2 共 30%, 池不足时按比例回填。
+策略(与用户确认, 含 2026-12-04 手动修剪学习): 词汇覆盖最大化 + 强制结构多样化
++ 排除 suspect 存疑行 + 排除生词>5 的极端行 + 每级 1-2 词短句最多占 --max-short-ratio。
+  默认参数取自用户 2026-12-04 手动修剪结果的回归分析, 可再用 --max-unknown / --max-short-ratio 微调。
+- 分级预算: A1 20% / A2 20% / B1 25% / B2 25% / C1+C2 共 30% (按权重归一到 --total),
+  池不足/短句受限时按比例回填给其余级别。
+- fallback(同骨架配额补位)默认禁用: 宁可报缺口, 不填相似模板行; --allow-fallback 恢复。
+- 行过滤: [laughs]/(gasps)/*sighs* 语气标签剔除(--keep-tagged);
+  含省略号或首字母小写的疑似不完整句移入 <stem>.fragments.tsv 人工确认(--allow-fragments 进池)。
 - 结构骨架: 实词归一为 *, 函数词保留类别(P/D/W/C/M/!/介词字面/数字#),
   相似度 = 骨架 2/3-gram 的 Jaccard。骨架只含类别标签与函数词, 可安全落盘。
 - 确定性: 平手用 blake2b(seed, line_no); 与语料无关, 任何 clean.txt 同法处理。
@@ -60,6 +66,16 @@ CONTR = {k for k in IRREGULARS if "'" in k} | {
     "they're", "they've", "they'll", "he's", "she's", "that's", "there's",
     "what's", "let's", "gonna", "gotta", "wanna"}
 NUM_RE = re.compile(r"^\d+(\.\d+)?(%|st|nd|rd|th)?$")
+# 语气/舞台标签: [laughs] (gasps) *sighs* ♪ —— 精选一律剔除(用户 2026-12-04 反馈)
+TAG_RE = re.compile(r"\[[^\]]*\]|\([^)]*\)|\*[^*]+\*|♪|♫")
+ELL_RE = re.compile(r"\.\.\.|…")
+
+
+def first_alpha_lower(s: str) -> bool:
+    for ch in s:
+        if ch.isalpha():
+            return ch.islower()
+    return False
 
 
 def classify_token(t: str) -> str:
@@ -270,7 +286,7 @@ def fresh_gain(p: Pool, weights, covered, lidx) -> float:
 
 
 def select_level(pool, level, target, weights, covered, seed,
-                 theta, relax_theta, quota) -> list[tuple[Pool, float, float, str]]:
+                 theta, relax_theta, quota, short_cap, allow_fallback):
     import heapq
     lidx = LVL[level]
     for p in pool:
@@ -281,11 +297,22 @@ def select_level(pool, level, target, weights, covered, seed,
     by_pos = {p.pos: p for p in pool}
     accepted: list[tuple[Pool, float, float, str]] = []
     deferred: list[tuple[float, Pool, float]] = []
+    n_short = 0
+    n_short_capped = 0
+
+    def short_blocked(p: Pool) -> bool:
+        nonlocal n_short_capped
+        if p.n_words > 2 or n_short < short_cap:
+            return False
+        n_short_capped += 1
+        return True
 
     # 1) strict
     while heap and len(accepted) < target:
         neg, nu, u, pos = heapq.heappop(heap)
         p = by_pos[pos]
+        if short_blocked(p):
+            continue
         g = fresh_gain(p, weights, covered, lidx)
         if g < -neg - 1e-9:
             p.gain = g
@@ -298,6 +325,7 @@ def select_level(pool, level, target, weights, covered, seed,
         accepted.append((p, g, sim, "strict"))
         gate.add(p)
         covered |= p.toks
+        n_short += p.n_words <= 2
 
     # 2) relaxed(θ+ , quota×2), 按收益降序扫 deferred
     if len(accepted) < target and deferred:
@@ -305,6 +333,8 @@ def select_level(pool, level, target, weights, covered, seed,
         for _g, p, _sim in deferred:
             if len(accepted) >= target:
                 break
+            if short_blocked(p):
+                continue
             g = fresh_gain(p, weights, covered, lidx)
             ok, sim = gate.test(p, relax_theta, quota * 2)
             if not ok:
@@ -314,26 +344,26 @@ def select_level(pool, level, target, weights, covered, seed,
             covered |= p.toks
         deferred = [x for x in deferred if x[1].pos not in {p.pos for p, *_ in accepted}]
 
-    # 3) fallback(不再测相似, 仅同骨架配额×4)
-    if len(accepted) < target and deferred:
+    # 3) fallback(默认禁用: 用户会删掉这类补位行; --allow-fallback 恢复)
+    if allow_fallback and len(accepted) < target and deferred:
         acc_pos = {p.pos for p, *_ in accepted}
         rest = [(fresh_gain(p, weights, covered, lidx), p) for _g, p, _s in deferred if p.pos not in acc_pos]
         rest.sort(key=lambda x: (-x[0], x[1].n_unknown, x[1].u, x[1].line_no))
         for g, p in rest:
             if len(accepted) >= target:
                 break
-            if gate.fam[p.skel] >= quota * 4:
+            if short_blocked(p) or gate.fam[p.skel] >= quota * 4:
                 continue
-            _ok, sim = True, 1.0
-            accepted.append((p, g, sim, "fallback(quota)"))
+            accepted.append((p, g, 1.0, "fallback(quota)"))
             gate.add(p)
             covered |= p.toks
-    return accepted, gate
+    return accepted, gate, n_short_capped
 
 
-def do_select(pool, level, target, weights, covered, seed, theta, relax_theta, quota):
-    acc, gate = select_level(pool, level, target, weights, covered, seed, theta, relax_theta, quota)
-    return acc, gate
+def do_select(pool, level, target, weights, covered, seed, theta, relax_theta, quota,
+              short_cap, allow_fallback):
+    return select_level(pool, level, target, weights, covered, seed, theta, relax_theta,
+                        quota, short_cap, allow_fallback)
 
 
 # ---------------------------------------------------------------- 主流程
@@ -377,6 +407,16 @@ def main() -> int:
     ap.add_argument("--sim-threshold", type=float, default=0.60)
     ap.add_argument("--relax-threshold", type=float, default=0.85)
     ap.add_argument("--max-per-skeleton", type=int, default=3)
+    ap.add_argument("--max-short-ratio", type=float, default=0.15,
+                    help="每级内 1-2 词短句的最大占比(用户修剪学习 2026-12-04)")
+    ap.add_argument("--max-unknown", type=int, default=5,
+                    help="n_unknown 超过此值的行不进池; <0 关闭")
+    ap.add_argument("--allow-fallback", action="store_true",
+                    help="启用同骨架配额补位档(默认禁用: 该档行用户删除率 67.6%)")
+    ap.add_argument("--keep-tagged", action="store_true",
+                    help="保留带 [laughs]/(gasps)/*sighs* 语气标签的行(默认剔除)")
+    ap.add_argument("--allow-fragments", action="store_true",
+                    help="小写开头或含省略号的行照常进池(默认移入 fragments 清单待人工判完整度)")
     ap.add_argument("--seed", type=int, default=20261204)
     ap.add_argument("--outdir", default=None)
     ap.add_argument("--dry-run", action="store_true")
@@ -410,23 +450,46 @@ def main() -> int:
     susp = set() if args.keep_suspect else load_suspect_keys(susp_p)
     table = load_cefr(Path(args.cefr))
 
-    # 池按级别分组(suspect 排除, 与 run_filter 去重键一致)
+    # 池按级别分组(suspect 排除, 与 run_filter 去重键一致; 生词过多的行不进池;
+    # 语气标签剔除; 小写开头/省略号行默认移入 fragments 待人工确认完整性)
     entries_by_level: dict[str, list] = defaultdict(list)
-    n_excl = 0
+    fragments: list[tuple[int, str, str]] = []
+    n_excl, n_unk_excl, n_tagged = 0, Counter(), 0
     for ln, text in lines:
         level, n_words, n_unknown = grades[ln]
-        if text.strip().lower().replace("\t", " ") in susp:
+        t = text.strip()
+        if t.lower().replace("\t", " ") in susp:
             n_excl += 1
+            continue
+        if TAG_RE.search(t):
+            n_tagged += 1
+            if not args.keep_tagged:
+                continue
+        if not args.allow_fragments and (ELL_RE.search(t) or first_alpha_lower(t)):
+            flag = ("ellipsis" if ELL_RE.search(t) else "") + \
+                   ("+lowercase" if first_alpha_lower(t) else "") or "lowercase"
+            fragments.append((ln, level, flag))
+            continue
+        if 0 <= args.max_unknown < n_unknown:
+            n_unk_excl[level] += 1
             continue
         entries_by_level[level].append((ln, text, n_words, n_unknown))
     pools = {lv: len(entries_by_level[lv]) for lv in LEVELS}
-    print(f"[pool] total={len(lines)} suspect_excluded={n_excl}")
+    short_pool = {lv: sum(1 for _l, _t, w, _u in entries_by_level[lv] if w <= 2) for lv in LEVELS}
+    print(f"[pool] total={len(lines)} suspect_excluded={n_excl} tagged_excluded={n_tagged} "
+          f"fragments_held={len(fragments)} unknown_gt_{args.max_unknown}_excluded={sum(n_unk_excl.values())}")
     for lv in LEVELS:
-        print(f"  {lv.upper()}: {pools[lv]:7d}")
+        print(f"  {lv.upper()}: {pools[lv]:7d}  (1-2词: {short_pool[lv]})")
 
-    targets = parse_alloc(args.alloc, args.total)
-    ratios = {lv: targets[lv] or 1e-9 for lv in LEVELS}
-    targets = rebalance(targets, pools, min(args.total, sum(pools.values())), ratios)
+    # 目标配额: 归一化 + 短句限额(以初始目标为基数) + 池不足回填
+    t0 = parse_alloc(args.alloc, args.total)
+    ratios = {lv: t0[lv] or 1e-9 for lv in LEVELS}
+    short_budget = {lv: min(short_pool[lv], math.ceil(t0[lv] * args.max_short_ratio))
+                    for lv in LEVELS}
+    caps = {lv: (pools[lv] - short_pool[lv]) + short_budget[lv] for lv in LEVELS}
+    total_eff = min(args.total, sum(caps.values()))
+    targets = rebalance(t0, caps, total_eff, ratios)
+    short_cap = {lv: min(short_budget[lv], targets[lv]) for lv in LEVELS}
     print(f"[alloc] {args.alloc} total={args.total} -> " +
           " ".join(f"{lv.upper()}={targets[lv]}" for lv in LEVELS))
 
@@ -434,6 +497,7 @@ def main() -> int:
         for lv in LEVELS:
             fams = Counter(skeleton_of(t) for _ln, t, _w, _u in entries_by_level[lv])
             print(f"  [dry] {lv.upper()}: pool={pools[lv]} target={targets[lv]} "
+                  f"short_cap={short_cap[lv]}/{short_pool[lv]} "
                   f"skeleton_families={len(fams)} largest_family={max(fams.values(), default=0)}")
         return 0
 
@@ -447,6 +511,11 @@ def main() -> int:
 
     outdir = Path(args.outdir) if args.outdir else OUT_DIR / "selected" / stem
     outdir.mkdir(parents=True, exist_ok=True)
+    text_by_no = {ln: t for ln, t in lines}
+    with open(outdir / f"{stem}.fragments.tsv", "w", encoding="utf-8", newline="\n") as f:
+        f.write("line_no\tlevel\tflag\ttext\n")
+        for ln, lv, flag in fragments:
+            f.write(f"{ln}\t{lv}\t{flag}\t{text_by_no[ln].strip()}\n")
     covered: set = set()
     shingle_ids: dict[str, int] = {}
 
@@ -457,8 +526,10 @@ def main() -> int:
             summary_levels[lv] = {"pool": pools[lv], "target": 0, "actual": 0}
             continue
         pool = build_pool(entries_by_level[lv], weights, covered, lv, shingle_ids)
-        acc, gate = do_select(pool, lv, targets[lv], weights, covered, args.seed,
-                              args.sim_threshold, args.relax_threshold, args.max_per_skeleton)
+        acc, gate, n_short_capped = do_select(
+            pool, lv, targets[lv], weights, covered, args.seed,
+            args.sim_threshold, args.relax_threshold, args.max_per_skeleton,
+            short_cap[lv], args.allow_fallback)
         acc_lines = sorted(acc, key=lambda x: x[0].line_no)
         with open(outdir / f"{stem}.{lv.upper()}.txt", "w", encoding="utf-8", newline="\n") as f:
             for p, *_ in acc_lines:
@@ -467,14 +538,18 @@ def main() -> int:
             rows.append([p.line_no, lv, rank, p.n_words, p.n_unknown, len(p.toks),
                          f"{g:.4f}", f"{sim:.3f}", p.skel, note])
         fams = gate.fam
+        n_short = sum(1 for p, *_ in acc if p.n_words <= 2)
         summary_levels[lv] = {
-            "pool": pools[lv], "target": targets[lv], "actual": len(acc),
+            "pool": pools[lv], "unknown_excluded": n_unk_excl[lv],
+            "short_pool": short_pool[lv], "short_cap": short_cap[lv], "short_kept": n_short,
+            "short_rejected_by_cap": n_short_capped,
+            "target": targets[lv], "actual": len(acc), "shortfall": max(0, targets[lv] - len(acc)),
             "n_families": len(fams),
             "largest_family_share": round(max(fams.values(), default=0) / max(len(acc), 1), 4),
             "fallback_used": any(x[3].startswith("fallback") for x in acc),
             "relaxed_used": any(x[3].startswith("relaxed") for x in acc),
         }
-        print(f"  [{lv.upper()}] target={targets[lv]} actual={len(acc)} "
+        print(f"  [{lv.upper()}] target={targets[lv]} actual={len(acc)} short={n_short}/{short_cap[lv]} "
               f"families={len(fams)} ({time.time() - t0:.0f}s)")
 
     with open(outdir / f"{stem}.selected.tsv", "w", encoding="utf-8", newline="\n") as f:
@@ -487,9 +562,11 @@ def main() -> int:
     total_sel = sum(s["actual"] for s in summary_levels.values())
     summary = {
         "input": str(inp), "seed": args.seed, "total_selected": total_sel,
-        "suspect_excluded": n_excl,
+        "suspect_excluded": n_excl, "tagged_excluded": n_tagged, "fragments_held": len(fragments),
         "sim_threshold": args.sim_threshold, "relax_threshold": args.relax_threshold,
         "max_per_skeleton": args.max_per_skeleton, "alloc": targets,
+        "max_short_ratio": args.max_short_ratio, "max_unknown": args.max_unknown,
+        "allow_fallback": args.allow_fallback, "shortfall_total": max(0, args.total - total_sel),
         "levels": summary_levels,
         "unique_words_selected": len(covered),
         "corpus_words_total": len(df),
@@ -508,7 +585,7 @@ def main() -> int:
 # ---------------------------------------------------------------- selftest
 
 def selftest() -> int:
-    ok, total = 0, 7
+    ok, total = 0, 10
 
     def check(name: str, cond: bool) -> None:
         nonlocal ok
@@ -531,6 +608,11 @@ def selftest() -> int:
     check("deterministic tie", tie_key(1, 5) == tie_key(1, 5) and tie_key(1, 5) != tie_key(2, 5))
     w = build_weights(Counter({"abc": 1, "the": 50}), 100, {})
     check("rarer word heavier", w["abc"][0] > w["the"][0])
+    check("tag detect", bool(TAG_RE.search("Oh hey [laughs]")) and bool(TAG_RE.search("(gasps)"))
+          and bool(TAG_RE.search("*sighs*")))
+    check("ellipsis detect", bool(ELL_RE.search("wait... what")) and not ELL_RE.search("end."))
+    check("lowercase start", first_alpha_lower("iPhone is great")
+          and first_alpha_lower("'kay") and not first_alpha_lower("The ... x"))
     print(f"[selftest] {ok}/{total} passed")
     return 0 if ok == total else 1
 
