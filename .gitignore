@@ -1,0 +1,8 @@
+.venv/
+models/
+out/
+reports/
+runs/
+__pycache__/
+Modelfile.guard
+*.log

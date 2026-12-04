@@ -1,0 +1,112 @@
+# auto: label_candidates.py 判为 place/business, 请复核
+ajax gym
+auda-city
+bancroft
+bayside
+bayside drive
+bellville
+belville
+blicky boulevard
+blista
+caminos
+carcer city
+cellerichain
+chateau cellerica
+chavez
+cosmo
+costa rica
+coulda
+côte-rôtie
+dacity
+dacitycoin
+delamor drive
+diablo mezcal
+dominic rivera hotel
+dominicorp
+doo-doo
+duval
+duval solutions
+east buckley
+east buckley drive
+el joven blvd
+el rincon notorio
+eris elites
+exfil
+fleeca bank
+formosa avenue
+fucking halifax
+ganado
+grassrivers
+grassrivers visitor center
+grassrivers visitors center
+halifax
+harry sherrick
+high-rise
+huevo street
+korax-
+la polilla
+la polilla negra
+lake leonida
+lake tallalolo
+leonida
+leonida auto world
+leonida bay
+leonida lifeguard
+leonida state prison
+male german shep
+mirimar drive
+monterossa
+mount hailes country club
+mutandis
+my serengeti
+new avalon apartments
+nolan crockett
+northbrook
+northbrook drive
+off galerina street
+peekhole
+pegassi
+pegassi residences
+pegassi tower
+pero
+petra
+pff
+pollo
+pouilly-fuissé
+pouilly-fumé
+president russo
+puerto
+puerto rica
+rockridge
+san fierro
+shoutout vice city
+silo cruz
+skorpen bros
+south cunningham
+south cunningham drive
+south leonida
+southside
+southside olympics
+stockyard speedshop
+sweetbay inn
+tallaloko resort
+tequesta
+that shrewsbury
+the donch republic
+the harper simmons building
+the korax
+the lampedusa
+this zorrusso
+thompson avenue
+vanaro shipping terminal
+venturas
+vespucci blvd
+vespucci island
+vinewood
+vinewood beach
+vitello
+w-wait
+washington beach fleeca
+westbrook
+westbrook drive
+wha-

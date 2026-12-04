@@ -1,0 +1,59 @@
+# 具体地名名单(L5 强判据, 命中即删整行)
+# 一行一个, 小写; 多词地名写一整行, 例如 "liberty city" / "vice city"
+#
+# 游戏里的城市/街区/店铺/电台名都放这里, 一次性解决 NER 对虚构地名不敏感的问题。
+# reports/*.report.md 的 name_kinds=ner_loc 统计可以帮你找出高频候选。
+#
+# 示例格式(按你的语料填):
+# liberty city
+# vice city
+Port Gellhorn
+Leonida
+Las Venturas
+Watson Bay
+Grassrivers Visitor Center
+New Avalon Apartments
+Pegassi Tower
+Vespucci Boulevard
+Vinewood Beach
+Bayside Drive
+Blicky Boulevard
+Chateau Cellerica
+Lampedusa Hotel
+Northbrook Drive
+South Cunningham Drive
+Delamor Drive
+East Buckley Drive
+El Joven Boulevard
+El Rincon Notorio
+Fleeca Field
+Gellhorn Avenue
+Mount Hailes Country Club
+San Fierro
+Sweetbay Inn
+Thompson Avenue
+Vanaro Shipping Terminal
+Vespucci Island
+Westbrook Drive
+Belville Police Department
+Capri Leonida Police Department
+Carcer City
+Costa Rica
+Courtland Park Tennis Complex
+East Abismo
+El Salvador
+Formosa Avenue
+Greyson Garage
+Huevo Street
+Lake Leonida
+Lake Tallalolo
+Lakewood Way
+Leonida Bay
+Leonida State Prison
+Mirimar Drive
+Mount Kalaga
+Port Gellhorn Police Department
+Puerto Rico
+Tallaloko Resort
+Tequesta Retreat
+Watson Bay Police Department

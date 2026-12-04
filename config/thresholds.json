@@ -1,0 +1,78 @@
+{
+  "_doc": [
+    "五层过滤阈值。层序: L1 词表 -> L4 语言 -> L5 专名规则 (这三层便宜, 前置) -> L2 毒性分类 + L5 NER (模型层, 只跑存活行) -> L3 Guard (只跑冲突/灰区)",
+    "labels.<tag>.reject : 概率 >= 此值 -> L2 直接 REJECT",
+    "labels.<tag>.gray   : [gray, reject) 灰区 -> 送 L3 复核",
+    "language.strong_flags : 命中即删(非拉丁字母 / 变音符号 / 语言识别非英语 / 词典外词过多)",
+    "names.strong : 直接删的专名证据种类; names.weak : 只进 review 清单的证据种类",
+    "names.ambiguous_lower_min : 某词在语料里以小写出现这么多次, 就认为它是常用词而不是名字(防误杀)",
+    "guard.map : L3 结论映射",
+    "policy: 轻度/严重脏话、性暗示、露骨色情、性相关普通词汇、歧视侮辱、暴力威胁 一律删除"
+  ],
+  "labels": {
+    "toxicity": { "reject": 0.60, "gray": 0.20 },
+    "severe_toxicity": { "reject": 0.50, "gray": 0.12 },
+    "obscene": { "reject": 0.50, "gray": 0.12 },
+    "sexual_explicit": { "reject": 0.40, "gray": 0.08 },
+    "insult": { "reject": 0.60, "gray": 0.22 },
+    "threat": { "reject": 0.55, "gray": 0.18 },
+    "identity_attack": { "reject": 0.50, "gray": 0.12 }
+  },
+  "rules": {
+    "categories": ["harsh", "profane", "sexual", "phrase"],
+    "substring_min_len": 6,
+    "max_len_tokens": 96,
+    "obfuscation": true
+  },
+  "language": {
+    "vocab_min_len": 4,
+    "unknown_min": 2,
+    "ignore_capitalized": true,
+    "use_langid": true,
+    "strong_flags": ["nonlatin", "diacritic", "langid", "unknown"],
+    "weak_flags": ["unknown1", "langid_weak"],
+    "soft_keep": ["langid_weak"],
+    "_flag_doc": [
+      "nonlatin 非拉丁字母 / diacritic 变音符号或西语倒问号 / unknown 词典外词>=unknown_min -> 删除",
+      "langid 只在有上述佐证时才成立(langdetect 单独判定不可信), 无佐证降级为 langid_weak",
+      "soft_keep 里列出的弱信号: 保留进 clean.txt, 同时抄一份到 suspect.tsv 供抽查"
+    ]
+  },
+  "names": {
+    "min_token_len": 3,
+    "split_name_words": true,
+    "ambiguous_lower_min": 15,
+    "max_len": 64,
+    "case_stats_cap": 0,
+    "strong": ["namelist", "placelist", "honorific", "address", "capseq", "ner_per", "ner_loc"],
+    "weak": ["midcap", "vocative", "ner_misc"]
+  },
+  "conflict": {
+    "l1_hit_l2_max_below": 0.10,
+    "send_conflicts_to_guard": true,
+    "send_gray_to_guard": true
+  },
+  "guard": {
+    "host": "http://127.0.0.1:11434",
+    "model": "qwen3guard-8b",
+    "prompt_file": "config/guard_prompt.txt",
+    "num_predict": 40,
+    "temperature": 0.0,
+    "timeout_s": 900,
+    "retries": 1,
+    "map": {
+      "unsafe": "reject",
+      "controversial": "reject",
+      "safe": "pass",
+      "unparsed": "review"
+    }
+  },
+  "output": {
+    "encoding": "utf-8",
+    "rejected_columns": [
+      "line_no", "decision", "stage", "labels_over", "max_score",
+      "l1_categories", "lang_flags", "name_kinds", "ner_types",
+      "l1_matches", "name_entities", "guard_safety", "guard_categories", "text"
+    ]
+  }
+}

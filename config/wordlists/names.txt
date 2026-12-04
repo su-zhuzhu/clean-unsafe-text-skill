@@ -1,0 +1,89 @@
+# 具体人名名单(优先级最高的 L5 强判据, 命中即删整行)
+# 一行一个, 小写即可(匹配时忽略大小写); 两个词的名字直接写 "john carter"
+#
+# 建议把你这部作品里的角色名逐个列进来 —— 这比任何模型都准。
+# 可以从 reports/*.report.md 的 name_kinds 统计里挑出反复出现的候选, 复制过来确认。
+#
+# 示例格式(不要照抄, 按你的语料填):
+# iva
+# franklin
+# lester
+Wesley Simmons
+Lucia Caminos
+Mattia Tauro
+Tip Dollaz
+Jason Duval
+Rocky Chavez
+Abraham Gonzalez
+Benedict Halifax
+Harry Sherrick
+Nicole Park
+Frankie Delight
+Giorgio Gallo
+Todd Bancroft
+Camila Fuentes
+Maddox Blake
+Mia Caminos
+Eddie Acosta
+Jose Rionegro
+Randy Kozlov
+Alan Coleman
+Barbara Kolt
+Brianna Blue
+Danica Howard
+Donatello Lambrini
+Dru Kolt
+Ernesto Guardia
+Jay Norris
+Joe Laurino
+Johannes Zuch
+Kordell Grant
+Nolan Crockett
+Royce Jones
+Aldo Méndez
+Ali Zeidan
+Andrew Donaldson
+Captain Aldo Méndez
+Captain Jack Hoffman
+Christoph Schulz
+Damien Poundamos
+Francisco Delgado
+Gabriel Wexler
+Gil Reynolds
+Jackie Howitzer
+Jacob Schneeman
+Jonny Tung
+Judd Beavan
+Lucia Maria Rivera Caminos
+Maryam Ansari
+Michael Greene
+Nate Bozer
+Niko Bellic
+Olaf Jensen
+Raina Koleva
+Rico Greezy
+Sebastian Dix
+Silo Cruz
+Theo Theodopulous
+Todd Schrader
+Tomás Caminos
+Tyrone Russo
+Zoe Chiron
+President Russo
+Miss Celine
+Captain Hoffman
+Captain Méndez
+Sergeant Galecki
+Captain Beefslap
+Captain Vasquez
+Governor Jiminez
+Lord Koraxadon Vavhexshemesh
+Miss Celene
+Miss Davis
+Miss Ignacio
+Officer Bollicker
+Officer Gutierrez
+Officer Stickupass
+Prime Minister Quintana
+Sergeant Penjamin
+Sergeant Sackrider
